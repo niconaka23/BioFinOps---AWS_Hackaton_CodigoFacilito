@@ -248,7 +248,7 @@ export default function App() {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-base font-bold tracking-tight text-white sm:text-lg">
-                  BioOps FinOps
+                  BioFinOps
                 </h1>
                 <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 ring-1 ring-inset ring-emerald-500/30">
                   AWS {health?.region || 'us-east-2'}

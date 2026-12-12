@@ -20,7 +20,7 @@ function triggerDownload(filename: string, content: string, mimeType: string) {
 
 function buildMarkdownReport(report: FullAnalysisReport): string {
   const lines: string[] = [
-    `# BioOps FinOps — Reporte de Auditoría (${report.pipeline_name})`,
+    `# BioFinOps — Reporte de Auditoría (${report.pipeline_name})`,
     '',
     `- **Analysis ID:** \`${report.analysis_id}\``,
     `- **Región AWS:** \`${report.region}\``,
