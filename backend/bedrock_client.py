@@ -44,9 +44,9 @@ def _get_bedrock_client(region_name: str) -> Any:
             "bedrock-runtime",
             region_name=region_name,
             config=Config(
-                retries={"max_attempts": 5, "mode": "adaptive"},
+                retries={"max_attempts": 1, "mode": "standard"},
                 connect_timeout=5,
-                read_timeout=20,
+                read_timeout=15,
             ),
         )
     return _bedrock_client

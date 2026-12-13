@@ -12,6 +12,13 @@
 
 ---
 
+## Casos de Uso en la Demo
+- **`nf-core/sarek` (Genómica clínica):** Detecta **2 fallos críticos OOM (`exit 137`)** en `BWAMEM1_MEM` y `GATK4_HAPLOTYPECALLER` (subiendo de 16 GB a 28 GB) mientras reduce el costo mensual en **~74.8%** al ajustar los demás procesos.
+- **`nf-core/rnaseq` (Transcriptómica):** Identifica sobreaprovisionamiento masivo de RAM/CPU en `STAR_ALIGN`, `SALMON_QUANT` y `TRIMGALORE`, proyectando un ahorro del **~79.6%** con *right-sizing* + Spot + Graviton.
+- **`nf-core/mag` (Metagenómica):** Optimiza cargas heterogéneas de ensamblado y binning (`MEGAHIT`, `GTDBTK`) combinando instancias ARM64 (`m7g`/`c7g`) y EC2 Spot (**~79%** de ahorro).
+
+---
+
 ## Arquitectura Serverless en AWS
 
 ```mermaid
