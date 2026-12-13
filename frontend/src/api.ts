@@ -59,3 +59,18 @@ export function fetchHistoryDetail(analysisId: string): Promise<FullAnalysisRepo
     `/history/${encodeURIComponent(analysisId)}`,
   );
 }
+
+export function deleteHistoryItem(
+  analysisId: string,
+): Promise<{ deleted: boolean; analysis_id: string }> {
+  return requestJson<{ deleted: boolean; analysis_id: string }>(
+    `/history/${encodeURIComponent(analysisId)}`,
+    { method: 'DELETE' },
+  );
+}
+
+export function clearHistory(): Promise<{ deleted: number }> {
+  return requestJson<{ deleted: number }>('/history', {
+    method: 'DELETE',
+  });
+}

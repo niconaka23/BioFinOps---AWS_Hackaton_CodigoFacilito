@@ -128,6 +128,7 @@ export class BioOpsFinOpsStack extends cdk.Stack {
         allowMethods: [
           apigwv2.CorsHttpMethod.GET,
           apigwv2.CorsHttpMethod.POST,
+          apigwv2.CorsHttpMethod.DELETE,
           apigwv2.CorsHttpMethod.OPTIONS,
         ],
         allowOrigins: ['*'],
@@ -157,12 +158,12 @@ export class BioOpsFinOpsStack extends cdk.Stack {
     });
     httpApi.addRoutes({
       path: '/history',
-      methods: [apigwv2.HttpMethod.GET],
+      methods: [apigwv2.HttpMethod.GET, apigwv2.HttpMethod.DELETE],
       integration: lambdaIntegration,
     });
     httpApi.addRoutes({
       path: '/history/{id}',
-      methods: [apigwv2.HttpMethod.GET],
+      methods: [apigwv2.HttpMethod.GET, apigwv2.HttpMethod.DELETE],
       integration: lambdaIntegration,
     });
 

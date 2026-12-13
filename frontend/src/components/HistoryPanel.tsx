@@ -1,24 +1,32 @@
-import { Clock, ExternalLink, RefreshCw } from 'lucide-react';
+import { Clock, ExternalLink, RefreshCw, Trash2 } from 'lucide-react';
 import type { HistoryItem } from '../types';
 
 interface HistoryPanelProps {
   items: HistoryItem[];
   loading: boolean;
   loadingId: string | null;
+  deletingId: string | null;
+  clearing: boolean;
   onRefresh: () => void;
   onSelect: (analysisId: string) => void;
+  onDelete: (analysisId: string) => void;
+  onClear: () => void;
 }
 
 export function HistoryPanel({
   items,
   loading,
   loadingId,
+  deletingId,
+  clearing,
   onRefresh,
   onSelect,
+  onDelete,
+  onClear,
 }: HistoryPanelProps) {
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-900/70 shadow-lg">
-      <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-5 py-4">
         <div className="flex items-center gap-2.5">
           <Clock className="h-5 w-5 text-cyan-400" />
           <div>
@@ -26,19 +34,32 @@ export function HistoryPanel({
               Historial de Auditorías (Amazon DynamoDB + S3)
             </h2>
             <p className="text-xs text-slate-400">
-              Cada análisis queda indexado en DynamoDB y su reporte completo en S3
+              Cada análisis queda indexado en DynamoDB (TTL automático 30 días) y su reporte completo en S3
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={onRefresh}
-          disabled={loading}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-700 disabled:opacity-50"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Actualizar
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={loading || clearing}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-700 disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+            Actualizar
+          </button>
+          {items.length > 0 && (
+            <button
+              type="button"
+              onClick={onClear}
+              disabled={clearing || loading}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-300 transition hover:bg-rose-500/20 disabled:opacity-50"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              {clearing ? 'Limpiando...' : 'Limpiar todo'}
+            </button>
+          )}
+        </div>
       </div>
 
       {items.length === 0 ? (
@@ -57,7 +78,7 @@ export function HistoryPanel({
                 <th className="px-4 py-3">Tareas / OOM</th>
                 <th className="px-4 py-3">Ahorro Mensual</th>
                 <th className="px-4 py-3">Caché</th>
-                <th className="px-4 py-3 text-right">Acción</th>
+                <th className="px-4 py-3 text-right">Acciones</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/80">
@@ -105,15 +126,26 @@ export function HistoryPanel({
                     </span>
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <button
-                      type="button"
-                      onClick={() => onSelect(item.analysis_id)}
-                      disabled={loadingId === item.analysis_id}
-                      className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:bg-slate-700 disabled:opacity-50"
-                    >
-                      <ExternalLink className="h-3 w-3" />
-                      {loadingId === item.analysis_id ? 'Cargando...' : 'Abrir'}
-                    </button>
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onSelect(item.analysis_id)}
+                        disabled={loadingId === item.analysis_id}
+                        className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:bg-slate-700 disabled:opacity-50"
+                      >
+                        <ExternalLink className="h-3 w-3" />
+                        {loadingId === item.analysis_id ? 'Cargando...' : 'Abrir'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDelete(item.analysis_id)}
+                        disabled={deletingId === item.analysis_id}
+                        title="Eliminar del historial"
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-xs font-medium text-rose-300 transition hover:bg-rose-500/20 disabled:opacity-50"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}

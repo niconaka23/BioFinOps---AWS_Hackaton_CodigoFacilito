@@ -45,6 +45,33 @@ class FakeDynamoTable:
         audit_items.sort(key=lambda x: x["SK"], reverse=not ScanIndexForward)
         return {"Items": audit_items[:Limit]}
 
+    def delete_item(self, Key: dict[str, str]) -> dict[str, Any]:
+        self.items.pop((Key["PK"], Key["SK"]), None)
+        return {}
+
+    def batch_writer(self, overwrite_by_pkeys: Any = None) -> Any:
+        table = self
+        seen: set[tuple[str, str]] = set()
+
+        class _Batch:
+            def __enter__(self) -> "_Batch":
+                return self
+
+            def __exit__(self, *args: Any) -> None:
+                return None
+
+            def delete_item(self, Key: dict[str, str]) -> None:
+                k = (Key["PK"], Key["SK"])
+                if k in seen and not overwrite_by_pkeys:
+                    raise ClientError(
+                        {"Error": {"Code": "ValidationException", "Message": "Duplicate key in batch"}},
+                        "BatchWriteItem",
+                    )
+                seen.add(k)
+                table.delete_item(Key=Key)
+
+        return _Batch()
+
 
 class FakeS3Client:
     """Minimal in-memory S3 client stub."""
@@ -230,6 +257,49 @@ class TestLambdaBackend(unittest.TestCase):
             storage=self.storage,
         )
         self.assertEqual(resp["statusCode"], 400)
+
+    def test_delete_and_clear_history(self) -> None:
+        bedrock = FakeBedrockClient()
+        r1 = handler(
+            _http_event("POST", "/analyze", {"sample_id": "sarek"}),
+            storage=self.storage,
+            bedrock_client=bedrock,
+        )
+        r2 = handler(
+            _http_event("POST", "/analyze", {"sample_id": "rnaseq"}),
+            storage=self.storage,
+            bedrock_client=bedrock,
+        )
+        # Duplicate run of rnaseq creates a second AUDIT row with same analysis_id
+        handler(
+            _http_event("POST", "/analyze", {"sample_id": "rnaseq"}),
+            storage=self.storage,
+            bedrock_client=bedrock,
+        )
+        id1 = json.loads(r1["body"])["analysis_id"]
+        id2 = json.loads(r2["body"])["analysis_id"]
+
+        del_one = handler(
+            _http_event("DELETE", f"/history/{id1}", path_params={"id": id1}),
+            storage=self.storage,
+        )
+        self.assertEqual(del_one["statusCode"], 200)
+        self.assertTrue(json.loads(del_one["body"])["deleted"])
+
+        hist_after_one = json.loads(
+            handler(_http_event("GET", "/history"), storage=self.storage)["body"]
+        )
+        self.assertEqual(hist_after_one["count"], 2)
+        self.assertEqual(hist_after_one["items"][0]["analysis_id"], id2)
+
+        clear_resp = handler(_http_event("DELETE", "/history"), storage=self.storage)
+        self.assertEqual(clear_resp["statusCode"], 200)
+        self.assertEqual(json.loads(clear_resp["body"])["deleted"], 2)
+
+        hist_after_clear = json.loads(
+            handler(_http_event("GET", "/history"), storage=self.storage)["body"]
+        )
+        self.assertEqual(hist_after_clear["count"], 0)
 
 
 if __name__ == "__main__":

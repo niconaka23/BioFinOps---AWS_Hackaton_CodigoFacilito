@@ -264,3 +264,61 @@ class FinOpsStorage:
         clean_meta.pop("SK", None)
         clean_meta.pop("ttl", None)
         return clean_meta
+
+    def delete_analysis(self, analysis_id: str) -> bool:
+        """Delete a single audit entry from DynamoDB history and metadata."""
+        if self.table is None:
+            return False
+        resp = self.table.get_item(
+            Key={"PK": f"ANALYSIS#{analysis_id}", "SK": "METADATA"}
+        )
+        meta = resp.get("Item")
+        if not meta:
+            return False
+
+        generated_at = meta.get("generated_at")
+        self.table.delete_item(
+            Key={"PK": f"ANALYSIS#{analysis_id}", "SK": "METADATA"}
+        )
+        if generated_at:
+            self.table.delete_item(
+                Key={"PK": "AUDIT", "SK": f"{generated_at}#{analysis_id}"}
+            )
+        return True
+
+    def clear_history(self) -> int:
+        """Delete all audit history entries from DynamoDB."""
+        if self.table is None:
+            return 0
+        deleted = 0
+        last_key: Optional[dict[str, Any]] = None
+        while True:
+            kwargs: dict[str, Any] = {
+                "KeyConditionExpression": Key("PK").eq("AUDIT"),
+            }
+            if last_key:
+                kwargs["ExclusiveStartKey"] = last_key
+            resp = self.table.query(**kwargs)
+            items = resp.get("Items", [])
+            if not items:
+                break
+            seen_keys: set[tuple[str, str]] = set()
+            with self.table.batch_writer(overwrite_by_pkeys=["PK", "SK"]) as batch:
+                for item in items:
+                    audit_key = (item["PK"], item["SK"])
+                    if audit_key not in seen_keys:
+                        seen_keys.add(audit_key)
+                        batch.delete_item(Key={"PK": item["PK"], "SK": item["SK"]})
+                        deleted += 1
+                    aid = item.get("analysis_id")
+                    if aid:
+                        meta_key = (f"ANALYSIS#{aid}", "METADATA")
+                        if meta_key not in seen_keys:
+                            seen_keys.add(meta_key)
+                            batch.delete_item(
+                                Key={"PK": meta_key[0], "SK": meta_key[1]}
+                            )
+            last_key = resp.get("LastEvaluatedKey")
+            if not last_key:
+                break
+        return deleted
