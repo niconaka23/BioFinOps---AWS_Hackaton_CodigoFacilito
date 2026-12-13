@@ -82,8 +82,8 @@ def analyze_pipeline(
     """Analyze Nextflow execution artifacts and return the clean FinOps JSON contract."""
     if safety_margin_pct < 0 or safety_margin_pct > 200:
         raise ValueError("safety_margin_pct must be between 0 and 200.")
-    if monthly_runs < 1:
-        raise ValueError("monthly_runs must be >= 1.")
+    if monthly_runs < 1 or monthly_runs > 100_000:
+        raise ValueError("monthly_runs must be between 1 and 100000.")
 
     tasks = parse_trace(trace_content)
     config_rules: dict[str, ConfigProcessRule] = parse_nextflow_config(config_content)
@@ -143,7 +143,14 @@ def analyze_pipeline(
             runtimes.append(rt)
 
             # Determine requested CPUs & RAM
-            r_cpus = task.requested_cpus or (rule.cpus if rule and rule.cpus else 2)
+            if task.requested_cpus is not None:
+                r_cpus = task.requested_cpus
+            elif rule and rule.cpus is not None:
+                r_cpus = rule.cpus
+            elif task.cpu_pct is not None and task.cpu_pct > 0:
+                r_cpus = max(2, _round_cpus((task.cpu_pct / 100.0) * 1.5))
+            else:
+                r_cpus = 2
             if task.requested_memory_gb is not None:
                 r_mem = task.requested_memory_gb
             elif rule and rule.memory_gb is not None:
@@ -199,8 +206,8 @@ def analyze_pipeline(
             elif is_timeout:
                 proc_timeout += 1
 
-        avg_req_cpus = round(sum(req_cpus_list) / len(req_cpus_list), 2)
-        avg_req_mem_gb = round(sum(req_mem_list) / len(req_mem_list), 2)
+        avg_req_cpus = float(max(req_cpus_list))
+        avg_req_mem_gb = round(max(req_mem_list), 2)
         max_peak_rss_gb = round(max(peak_rss_list), 3) if peak_rss_list else round(avg_req_mem_gb * 0.5, 3)
         avg_peak_rss_gb = round(sum(peak_rss_list) / len(peak_rss_list), 3) if peak_rss_list else max_peak_rss_gb
         max_cpu_pct = round(max(cpu_pct_list), 1) if cpu_pct_list else round(avg_req_cpus * 50.0, 1)
@@ -210,6 +217,7 @@ def analyze_pipeline(
         cpu_eff_pct = round(min(100.0, (avg_cpu_pct / (avg_req_cpus * 100.0)) * 100.0), 1) if avg_req_cpus > 0 else 0.0
 
         # Determine recommended CPUs and RAM
+        req_cpus_int = max(1, int(round(avg_req_cpus)))
         if proc_oom > 0:
             rec_mem_gb = _round_memory_gb(max(avg_req_mem_gb, max_peak_rss_gb) * (1.5 + safety_margin_pct / 100.0))
             rec_cpus = _round_cpus(avg_req_cpus)
@@ -220,7 +228,10 @@ def analyze_pipeline(
             status = "TIMEOUT_FAILED"
         else:
             rec_mem_gb = _round_memory_gb(max(0.5, max_peak_rss_gb) * margin_factor)
-            rec_cpus = _round_cpus((max_cpu_pct / 100.0) * margin_factor)
+            rec_cpus = min(
+                req_cpus_int,
+                _round_cpus(max(1.0, (max_cpu_pct / 100.0) * 1.15)),
+            )
             if ram_eff_pct < 55.0 or cpu_eff_pct < 45.0:
                 status = "OVERPROVISIONED"
                 overprovisioned_processes += 1

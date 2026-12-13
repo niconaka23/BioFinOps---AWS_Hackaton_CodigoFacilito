@@ -107,7 +107,7 @@ class TestAnalyzerAndContract(unittest.TestCase):
         self.assertEqual(res["metrics"]["oom_failures"], 0)
         self.assertGreater(res["savings_usd"]["savings_pct"], 50.0)
         self.assertGreater(res["savings_usd"]["monthly_savings_usd"], 0.0)
-        self.assertIn("withName: '.*:STAR_ALIGN'", res["optimized_config"]["content"])
+        self.assertIn("withName: '(.*:)?STAR_ALIGN'", res["optimized_config"]["content"])
 
     def test_sarek_sample_oom_detection(self) -> None:
         trace = (SAMPLES_DIR / "sarek_oom_trace.txt").read_text(encoding="utf-8")
@@ -136,6 +136,24 @@ class TestAnalyzerAndContract(unittest.TestCase):
             analyze_pipeline(trace, safety_margin_pct=300)
         with self.assertRaises(ValueError):
             analyze_pipeline(trace, monthly_runs=0)
+        with self.assertRaises(ValueError):
+            analyze_pipeline(trace, monthly_runs=200_000)
+
+    def test_csv_bom_and_config_closure_roundtrip(self) -> None:
+        csv_trace = (
+            "\ufefftask_id,name,status,exit,realtime,%cpu,peak_rss\n"
+            "1,NFCORE:BWA_MEM (S1),COMPLETED,0,45m,620%,5.8 GB\n"
+            "2,NFCORE:FASTQC (S1),COMPLETED,0,3m,110%,600 MB\n"
+        )
+        res = analyze_pipeline(csv_trace, pipeline_name="csv-pipeline", monthly_runs=50)
+        self._assert_valid_contract(res)
+        self.assertGreater(res["savings_usd"]["savings_pct"], 40.0)
+        from finops_engine.parser import parse_nextflow_config
+
+        parsed = parse_nextflow_config(res["optimized_config"]["content"])
+        self.assertIn("BWA_MEM", parsed)
+        self.assertIsNotNone(parsed["BWA_MEM"].cpus)
+        self.assertIsNotNone(parsed["BWA_MEM"].memory_gb)
 
 
 if __name__ == "__main__":

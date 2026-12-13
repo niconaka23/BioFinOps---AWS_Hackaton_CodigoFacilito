@@ -167,14 +167,24 @@ def parse_trace(trace_content: str) -> list[TraceTask]:
     if not trace_content or not trace_content.strip():
         raise ValueError("trace.txt content is empty.")
 
-    lines = [ln for ln in trace_content.splitlines() if ln.strip()]
+    cleaned = trace_content.lstrip("\ufeff")
+    lines = [ln for ln in cleaned.splitlines() if ln.strip()]
     if len(lines) < 2:
         raise ValueError("trace.txt must contain a header row and at least one task row.")
 
-    # Support tab-separated (standard Nextflow) or fallback to whitespace if no tabs
-    delimiter = "\t" if "\t" in lines[0] else None
-    if delimiter == "\t":
-        reader = csv.DictReader(io.StringIO("\n".join(lines)), delimiter="\t")
+    # Support tab-separated (standard Nextflow), comma/semicolon CSV, or whitespace fallback
+    header_line = lines[0]
+    if "\t" in header_line:
+        delimiter: Optional[str] = "\t"
+    elif "," in header_line:
+        delimiter = ","
+    elif ";" in header_line:
+        delimiter = ";"
+    else:
+        delimiter = None
+
+    if delimiter is not None:
+        reader = csv.DictReader(io.StringIO("\n".join(lines)), delimiter=delimiter)
         rows = list(reader)
         headers = reader.fieldnames or []
     else:
@@ -242,6 +252,39 @@ def parse_trace(trace_content: str) -> list[TraceTask]:
     return tasks
 
 
+def _iter_with_name_blocks(config_content: str) -> list[tuple[str, str]]:
+    """Extract (selector, block_body) for withName blocks supporting nested { } closures."""
+    header_re = re.compile(
+        r"withName\s*:\s*(?:['\"/]([^'\"/]+)['\"/]|([A-Za-z0-9_.*:|()\-]+))\s*\{",
+    )
+    blocks: list[tuple[str, str]] = []
+    pos = 0
+    length = len(config_content)
+    while pos < length:
+        match = header_re.search(config_content, pos)
+        if not match:
+            break
+        selector = (match.group(1) or match.group(2) or "").strip()
+        brace_start = match.end() - 1
+        depth = 0
+        idx = brace_start
+        while idx < length:
+            ch = config_content[idx]
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    body = config_content[brace_start + 1 : idx]
+                    blocks.append((selector, body))
+                    pos = idx + 1
+                    break
+            idx += 1
+        else:
+            break
+    return blocks
+
+
 def parse_nextflow_config(config_content: Optional[str]) -> dict[str, ConfigProcessRule]:
     """Extract process resource directives (withName blocks and defaults) from nextflow.config."""
     if not config_content or not config_content.strip():
@@ -249,21 +292,19 @@ def parse_nextflow_config(config_content: Optional[str]) -> dict[str, ConfigProc
 
     rules: dict[str, ConfigProcessRule] = {}
 
-    # Match withName: 'PROC' { ... } or withName: /PROC/ { ... }
-    block_re = re.compile(
-        r"withName\s*:\s*['\"/]([^'\"/]+)['\"/]\s*\{([^}]*)\}",
-        re.DOTALL,
-    )
-    for selector, body in block_re.findall(config_content):
-        clean_sel = selector.split(":")[-1].strip()
-        cpus_m = re.search(r"\bcpus\s*=\s*([0-9]+)", body)
+    for selector, body in _iter_with_name_blocks(config_content):
+        clean_sel = selector.split(":")[-1].lstrip(")?").strip()
+        cpus_m = re.search(
+            r"\bcpus\s*=\s*(?:\{\s*(?:check_max\(\s*)?)?([0-9]+)",
+            body,
+        )
         mem_m = re.search(
-            r"\bmemory\s*=\s*['\"]?([0-9]+(?:\.[0-9]+)?(?:\s*|\.)[KMGT]?i?B)['\"]?",
+            r"\bmemory\s*=\s*(?:\{[^}]*?)?['\"]?([0-9]+(?:\.[0-9]+)?(?:\s*|\.)[KMGT]?i?B)['\"]?",
             body,
             re.IGNORECASE,
         )
         time_m = re.search(
-            r"\btime\s*=\s*['\"]?([0-9hmsd\.\s]+)['\"]?",
+            r"\btime\s*=\s*(?:\{[^}]*?)?['\"]?([0-9]+(?:\.[0-9]+)?\s*(?:ms|d|h|m|s)(?:\s+[0-9]+(?:\.[0-9]+)?\s*(?:ms|d|h|m|s))*)['\"]?",
             body,
             re.IGNORECASE,
         )

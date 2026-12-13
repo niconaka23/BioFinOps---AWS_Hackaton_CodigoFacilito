@@ -25,7 +25,7 @@ def generate_optimized_config(
     """Generate a ready-to-use optimized nextflow.config from analyzed process metrics."""
     lines: list[str] = [
         "// =============================================================================",
-        f"// BioOps FinOps — Optimized Nextflow Configuration ({pipeline_name})",
+        f"// BioFinOps — Optimized Nextflow Configuration ({pipeline_name})",
         f"// Safety Margin: +{safety_margin_pct}% | Spot: {prefer_spot} | Graviton (ARM64): {prefer_graviton}",
         "// Generated deterministically from actual execution trace metrics",
         "// =============================================================================",
@@ -55,7 +55,7 @@ def generate_optimized_config(
         arch = proc["recommended_instance"]["arch"]
 
         lines.append(f"    // Status: {status} | Recommended EC2: {inst_type} ({arch})")
-        lines.append(f"    withName: '.*:{proc_name}' {{")
+        lines.append(f"    withName: '(.*:)?{proc_name}' {{")
         lines.append(f"        cpus   = {{ {rec_cpus} * task.attempt }}")
         lines.append(
             f"        memory = {{ {rec_mem_str} * task.attempt }}"

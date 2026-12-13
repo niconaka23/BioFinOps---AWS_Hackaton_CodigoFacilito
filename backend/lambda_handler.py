@@ -26,7 +26,7 @@ def _cors_headers() -> dict[str, str]:
         "Content-Type": "application/json; charset=utf-8",
         "Access-Control-Allow-Origin": origin,
         "Access-Control-Allow-Headers": "Content-Type,Authorization",
-        "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+        "Access-Control-Allow-Methods": "GET,POST,DELETE,OPTIONS",
     }
 
 
@@ -62,6 +62,17 @@ def _parse_json_body(event: dict[str, Any]) -> dict[str, Any]:
     return parsed
 
 
+def _parse_int_param(value: Any, default: int, field_name: str) -> int:
+    if value is None:
+        raise ValueError(f"Parameter '{field_name}' cannot be null.")
+    if isinstance(value, bool):
+        raise ValueError(f"Parameter '{field_name}' must be an integer.")
+    try:
+        return int(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"Parameter '{field_name}' must be a valid integer.") from exc
+
+
 def _handle_analyze(
     body: dict[str, Any],
     storage: FinOpsStorage,
@@ -87,8 +98,16 @@ def _handle_analyze(
 
     config_content = body.get("config_content")
     log_content = body.get("log_content")
-    safety_margin_pct = int(body.get("safety_margin_pct", 25))
-    monthly_runs = int(body.get("monthly_runs", 100))
+    safety_margin_pct = (
+        _parse_int_param(body["safety_margin_pct"], 25, "safety_margin_pct")
+        if "safety_margin_pct" in body
+        else 25
+    )
+    monthly_runs = (
+        _parse_int_param(body["monthly_runs"], 100, "monthly_runs")
+        if "monthly_runs" in body
+        else 100
+    )
     prefer_spot = bool(body.get("prefer_spot", True))
     prefer_graviton = bool(body.get("prefer_graviton", True))
     bypass_cache = bool(body.get("bypass_cache", False))
@@ -208,7 +227,11 @@ def handler(
 
         if method == "GET" and path == "/history":
             query_params = event.get("queryStringParameters") or {}
-            limit = int(query_params.get("limit", 20))
+            limit = (
+                _parse_int_param(query_params["limit"], 20, "limit")
+                if "limit" in query_params
+                else 20
+            )
             items = active_storage.list_history(limit=limit)
             return _response(200, {"items": items, "count": len(items)})
 
@@ -223,6 +246,22 @@ def handler(
             if not item:
                 return _response(404, {"error": f"Analysis not found: {analysis_id}"})
             return _response(200, item)
+
+        if method == "DELETE" and path == "/history":
+            deleted = active_storage.clear_history()
+            return _response(200, {"deleted": deleted})
+
+        if method == "DELETE" and path.startswith("/history/"):
+            analysis_id = (
+                (event.get("pathParameters") or {}).get("id")
+                or path.split("/history/", 1)[1]
+            ).strip()
+            if not analysis_id:
+                return _response(400, {"error": "Missing analysis id."})
+            deleted = active_storage.delete_analysis(analysis_id)
+            if not deleted:
+                return _response(404, {"error": f"Analysis not found: {analysis_id}"})
+            return _response(200, {"deleted": True, "analysis_id": analysis_id})
 
         return _response(404, {"error": f"Route not found: {method} {path}"})
 
