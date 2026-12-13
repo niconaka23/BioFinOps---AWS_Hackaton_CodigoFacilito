@@ -13,6 +13,7 @@ function StatusBadge({ status }: { status: string }) {
         </span>
       );
     case 'TIMEOUT':
+    case 'TIMEOUT_FAILED':
       return (
         <span className="inline-flex items-center rounded-full bg-orange-500/15 px-2.5 py-0.5 text-xs font-semibold text-orange-400 ring-1 ring-inset ring-orange-500/30">
           TIMEOUT (140)
@@ -22,6 +23,12 @@ function StatusBadge({ status }: { status: string }) {
       return (
         <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-300 ring-1 ring-inset ring-amber-500/30">
           OVERPROVISIONED
+        </span>
+      );
+    case 'SPOT_CANDIDATE':
+      return (
+        <span className="inline-flex items-center rounded-full bg-cyan-500/15 px-2.5 py-0.5 text-xs font-semibold text-cyan-300 ring-1 ring-inset ring-cyan-500/30">
+          SPOT_CANDIDATE
         </span>
       );
     default:

@@ -3,7 +3,6 @@ import {
   AlertOctagon,
   Cloud,
   Cpu,
-  Dna,
   History,
   Layers,
   Loader2,
@@ -16,6 +15,8 @@ import {
 import { useCallback, useEffect, useState, type DragEvent } from 'react';
 import {
   analyzePipeline,
+  clearHistory,
+  deleteHistoryItem,
   fetchHealth,
   fetchHistory,
   fetchHistoryDetail,
@@ -85,6 +86,8 @@ export default function App() {
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
   const [loadingHistory, setLoadingHistory] = useState<boolean>(false);
   const [loadingHistoryId, setLoadingHistoryId] = useState<string | null>(null);
+  const [deletingHistoryId, setDeletingHistoryId] = useState<string | null>(null);
+  const [clearingHistory, setClearingHistory] = useState<boolean>(false);
 
   const runAnalysis = useCallback(
     async (opts?: {
@@ -191,28 +194,47 @@ export default function App() {
     setError(null);
 
     let foundTrace = false;
+    let nextConfig = '';
+    let nextLog = '';
+    let sawConfig = false;
+    let sawLog = false;
+
     for (const file of Array.from(files)) {
-      if (file.size > 1_400_000) {
-        setError(`El archivo ${file.name} supera el límite de 1.4 MB del MVP.`);
+      const lower = file.name.toLowerCase();
+      const isLog = lower.endsWith('.log') || lower.includes('.nextflow.log');
+      const isConfig = lower.endsWith('.config') || lower.includes('nextflow.config');
+
+      if (!isLog && file.size > 1_350_000) {
+        setError(`El archivo ${file.name} supera el límite de 1.35 MB del MVP.`);
         return;
       }
-      const text = await file.text();
-      const lower = file.name.toLowerCase();
 
-      if (lower.endsWith('.config') || lower.includes('nextflow.config')) {
-        setConfigContent(text);
-      } else if (lower.endsWith('.log') || lower.includes('.nextflow.log')) {
-        setLogContent(text);
+      if (isConfig) {
+        nextConfig = await file.text();
+        sawConfig = true;
+      } else if (isLog) {
+        // Real .nextflow.log files can be several MB; keep the tail (last 200 KB) where errors live
+        const slice = file.size > 200_000 ? file.slice(file.size - 200_000) : file;
+        nextLog = await slice.text();
+        sawLog = true;
       } else {
+        const text = await file.text();
         setTraceContent(text);
         setTraceFileName(file.name);
-        setCustomPipelineName(file.name.replace(/\.(txt|tsv)$/i, '') || 'custom-pipeline');
+        setCustomPipelineName(
+          file.name.replace(/\.(txt|tsv|csv)$/i, '') || 'custom-pipeline',
+        );
         foundTrace = true;
       }
     }
 
     if (foundTrace) {
+      setConfigContent(sawConfig ? nextConfig : '');
+      setLogContent(sawLog ? nextLog : '');
       setCustomMode(true);
+    } else {
+      if (sawConfig) setConfigContent(nextConfig);
+      if (sawLog) setLogContent(nextLog);
     }
   };
 
@@ -236,15 +258,43 @@ export default function App() {
     }
   };
 
+  const handleDeleteHistoryItem = async (analysisId: string) => {
+    setDeletingHistoryId(analysisId);
+    setError(null);
+    try {
+      await deleteHistoryItem(analysisId);
+      setHistoryItems((prev) => prev.filter((item) => item.analysis_id !== analysisId));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error al eliminar del historial.');
+    } finally {
+      setDeletingHistoryId(null);
+    }
+  };
+
+  const handleClearHistory = async () => {
+    setClearingHistory(true);
+    setError(null);
+    try {
+      await clearHistory();
+      setHistoryItems([]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error al limpiar el historial.');
+    } finally {
+      setClearingHistory(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
       {/* Top Navbar */}
       <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-500 text-slate-950 shadow-lg shadow-emerald-500/20">
-              <Dna className="h-6 w-6" />
-            </div>
+            <img
+              src="/logo-biofinops.jpg"
+              alt="BioFinOps"
+              className="h-10 w-10 rounded-xl object-cover shadow-lg shadow-emerald-500/20 ring-1 ring-emerald-500/40"
+            />
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-base font-bold tracking-tight text-white sm:text-lg">
@@ -322,8 +372,12 @@ export default function App() {
             items={historyItems}
             loading={loadingHistory}
             loadingId={loadingHistoryId}
+            deletingId={deletingHistoryId}
+            clearing={clearingHistory}
             onRefresh={loadHistory}
             onSelect={handleOpenHistoryItem}
+            onDelete={handleDeleteHistoryItem}
+            onClear={handleClearHistory}
           />
         ) : (
           <>
@@ -412,8 +466,8 @@ export default function App() {
                       <div>
                         <p className="text-xs font-medium text-slate-200">
                           {traceFileName
-                            ? `Cargado: ${traceFileName}`
-                            : 'Arrastrá tu trace.txt (y opcional nextflow.config / .nextflow.log)'}
+                            ? `Cargado: ${traceFileName}${configContent ? ' + .config' : ''}${logContent ? ' + .log' : ''}`
+                            : 'Arrastrá tu trace.txt / .csv (y opcional nextflow.config / .nextflow.log)'}
                         </p>
                         <p className="text-[11px] text-slate-400">
                           Procesamiento en memoria, sin lock-in y hasta 1.4 MB
@@ -426,9 +480,12 @@ export default function App() {
                       <input
                         type="file"
                         multiple
-                        accept=".txt,.tsv,.config,.log"
+                        accept=".txt,.tsv,.csv,.config,.log"
                         className="hidden"
-                        onChange={(e) => processFiles(e.target.files)}
+                        onChange={(e) => {
+                          void processFiles(e.target.files);
+                          e.target.value = '';
+                        }}
                       />
                     </label>
                   </div>
@@ -619,6 +676,19 @@ export default function App() {
                           </li>
                         ))}
                       </ul>
+                    </div>
+                  )}
+
+                  {/* Optimal Config Banner */}
+                  {report.oom_alerts.length === 0 && report.savings_usd.savings_pct <= 0.5 && (
+                    <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/25 p-4 text-xs text-emerald-200">
+                      <span className="font-semibold text-emerald-300">
+                        Configuración en punto óptimo:{' '}
+                      </span>
+                      {report.savings_usd.optimized_monthly_usd <=
+                      report.savings_usd.current_monthly_usd
+                        ? 'Tu pipeline ya está corriendo con la asignación más eficiente para los parámetros elegidos.'
+                        : `Tu pipeline ya opera cerca de su capacidad real; con el margen de seguridad (+${report.parameters.safety_margin_pct}%) se prioriza estabilidad sobre recorte de costo.`}
                     </div>
                   )}
 
