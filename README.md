@@ -12,6 +12,12 @@
 
 ---
 
+## Vista previa de la Demo
+
+![Dashboard BioFinOps analizando nf-core/sarek](docs/images/biofinops-dashboard.png)
+
+---
+
 ## Casos de Uso en la Demo
 - **`nf-core/sarek` (Genómica clínica):** Detecta **2 fallos críticos OOM (`exit 137`)** en `BWAMEM1_MEM` y `GATK4_HAPLOTYPECALLER` (subiendo de 16 GB a 28 GB) mientras reduce el costo mensual en **~74.8%** al ajustar los demás procesos.
 - **`nf-core/rnaseq` (Transcriptómica):** Identifica sobreaprovisionamiento masivo de RAM/CPU en `STAR_ALIGN`, `SALMON_QUANT` y `TRIMGALORE`, proyectando un ahorro del **~79.6%** con *right-sizing* + Spot + Graviton.
