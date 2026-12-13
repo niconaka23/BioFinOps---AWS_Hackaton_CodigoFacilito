@@ -258,7 +258,11 @@ def handler(
             ).strip()
             if not analysis_id:
                 return _response(400, {"error": "Missing analysis id."})
-            deleted = active_storage.delete_analysis(analysis_id)
+            query_params = event.get("queryStringParameters") or {}
+            generated_at = query_params.get("generated_at")
+            deleted = active_storage.delete_analysis(
+                analysis_id, generated_at=generated_at
+            )
             if not deleted:
                 return _response(404, {"error": f"Analysis not found: {analysis_id}"})
             return _response(200, {"deleted": True, "analysis_id": analysis_id})

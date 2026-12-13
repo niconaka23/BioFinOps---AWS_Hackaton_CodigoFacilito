@@ -9,7 +9,7 @@ interface HistoryPanelProps {
   clearing: boolean;
   onRefresh: () => void;
   onSelect: (analysisId: string) => void;
-  onDelete: (analysisId: string) => void;
+  onDelete: (analysisId: string, generatedAt: string) => void;
   onClear: () => void;
 }
 
@@ -138,8 +138,8 @@ export function HistoryPanel({
                       </button>
                       <button
                         type="button"
-                        onClick={() => onDelete(item.analysis_id)}
-                        disabled={deletingId === item.analysis_id}
+                        onClick={() => onDelete(item.analysis_id, item.generated_at)}
+                        disabled={deletingId === `${item.analysis_id}#${item.generated_at}`}
                         title="Eliminar del historial"
                         className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-xs font-medium text-rose-300 transition hover:bg-rose-500/20 disabled:opacity-50"
                       >

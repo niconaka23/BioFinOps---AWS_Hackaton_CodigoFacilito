@@ -258,12 +258,24 @@ export default function App() {
     }
   };
 
-  const handleDeleteHistoryItem = async (analysisId: string) => {
-    setDeletingHistoryId(analysisId);
+  const handleDeleteHistoryItem = async (
+    analysisId: string,
+    generatedAt: string,
+  ) => {
+    const rowKey = `${analysisId}#${generatedAt}`;
+    setDeletingHistoryId(rowKey);
     setError(null);
     try {
-      await deleteHistoryItem(analysisId);
-      setHistoryItems((prev) => prev.filter((item) => item.analysis_id !== analysisId));
+      await deleteHistoryItem(analysisId, generatedAt);
+      setHistoryItems((prev) =>
+        prev.filter(
+          (item) =>
+            !(
+              item.analysis_id === analysisId &&
+              item.generated_at === generatedAt
+            ),
+        ),
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al eliminar del historial.');
     } finally {

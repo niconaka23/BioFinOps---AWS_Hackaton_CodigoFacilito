@@ -62,9 +62,13 @@ export function fetchHistoryDetail(analysisId: string): Promise<FullAnalysisRepo
 
 export function deleteHistoryItem(
   analysisId: string,
+  generatedAt?: string,
 ): Promise<{ deleted: boolean; analysis_id: string }> {
+  const qs = generatedAt
+    ? `?generated_at=${encodeURIComponent(generatedAt)}`
+    : '';
   return requestJson<{ deleted: boolean; analysis_id: string }>(
-    `/history/${encodeURIComponent(analysisId)}`,
+    `/history/${encodeURIComponent(analysisId)}${qs}`,
     { method: 'DELETE' },
   );
 }

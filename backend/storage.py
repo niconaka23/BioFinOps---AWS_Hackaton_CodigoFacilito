@@ -265,10 +265,28 @@ class FinOpsStorage:
         clean_meta.pop("ttl", None)
         return clean_meta
 
-    def delete_analysis(self, analysis_id: str) -> bool:
-        """Delete a single audit entry from DynamoDB history and metadata."""
+    def delete_analysis(
+        self, analysis_id: str, generated_at: Optional[str] = None
+    ) -> bool:
+        """Delete a single audit entry from DynamoDB history (and metadata if last copy)."""
         if self.table is None:
             return False
+
+        if generated_at:
+            self.table.delete_item(
+                Key={"PK": "AUDIT", "SK": f"{generated_at}#{analysis_id}"}
+            )
+            # Only remove METADATA if no other AUDIT row still references this analysis_id
+            remaining = self.list_history(limit=50)
+            still_referenced = any(
+                item.get("analysis_id") == analysis_id for item in remaining
+            )
+            if not still_referenced:
+                self.table.delete_item(
+                    Key={"PK": f"ANALYSIS#{analysis_id}", "SK": "METADATA"}
+                )
+            return True
+
         resp = self.table.get_item(
             Key={"PK": f"ANALYSIS#{analysis_id}", "SK": "METADATA"}
         )
@@ -276,13 +294,13 @@ class FinOpsStorage:
         if not meta:
             return False
 
-        generated_at = meta.get("generated_at")
+        meta_ts = meta.get("generated_at")
         self.table.delete_item(
             Key={"PK": f"ANALYSIS#{analysis_id}", "SK": "METADATA"}
         )
-        if generated_at:
+        if meta_ts:
             self.table.delete_item(
-                Key={"PK": "AUDIT", "SK": f"{generated_at}#{analysis_id}"}
+                Key={"PK": "AUDIT", "SK": f"{meta_ts}#{analysis_id}"}
             )
         return True
 

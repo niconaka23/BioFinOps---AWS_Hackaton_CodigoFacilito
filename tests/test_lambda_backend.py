@@ -278,6 +278,7 @@ class TestLambdaBackend(unittest.TestCase):
         )
         id1 = json.loads(r1["body"])["analysis_id"]
         id2 = json.loads(r2["body"])["analysis_id"]
+        ts2 = json.loads(r2["body"])["generated_at"]
 
         del_one = handler(
             _http_event("DELETE", f"/history/{id1}", path_params={"id": id1}),
@@ -292,9 +293,23 @@ class TestLambdaBackend(unittest.TestCase):
         self.assertEqual(hist_after_one["count"], 2)
         self.assertEqual(hist_after_one["items"][0]["analysis_id"], id2)
 
+        # Delete only ONE specific timestamped copy of rnaseq
+        del_ts2 = handler(
+            {
+                **_http_event("DELETE", f"/history/{id2}", path_params={"id": id2}),
+                "queryStringParameters": {"generated_at": ts2},
+            },
+            storage=self.storage,
+        )
+        self.assertEqual(del_ts2["statusCode"], 200)
+        hist_after_ts2 = json.loads(
+            handler(_http_event("GET", "/history"), storage=self.storage)["body"]
+        )
+        self.assertEqual(hist_after_ts2["count"], 1)
+
         clear_resp = handler(_http_event("DELETE", "/history"), storage=self.storage)
         self.assertEqual(clear_resp["statusCode"], 200)
-        self.assertEqual(json.loads(clear_resp["body"])["deleted"], 2)
+        self.assertEqual(json.loads(clear_resp["body"])["deleted"], 1)
 
         hist_after_clear = json.loads(
             handler(_http_event("GET", "/history"), storage=self.storage)["body"]
